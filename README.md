@@ -1,4 +1,4 @@
-# picoHTTP Backup Controller
+# Raspbery Pi Pico 2 W Backup Controller
 
 Firmware for a Raspberry Pi Pico 2 W that powers a downstream Raspberry Pi,
 hosts a small Wi-Fi/web UI, and tracks a backup/sync run using pulse-width

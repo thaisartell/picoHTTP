@@ -1050,28 +1050,40 @@ static void sync_poll_state_machine(void) {
     next_transition_at = sync_next_transition_at;
     restore_interrupts(interrupt_state);
 
+    /* Nothing is actively running, but a completed backup may still be holding
+       GPIO power on until its grace window expires. */
     if (current_state == SYNC_STATE_IDLE) {
         completed_power_hold_poll();
         return;
     }
 
+    /* The current state still has time left in its window, so keep waiting for
+       GPIO status updates while also checking whether any power hold expired. */
     if (!time_reached(next_transition_at)) {
         completed_power_hold_poll();
         return;
     }
 
+    /* Above condition being skipped implies it's time to move to next state */
+
+    /* The Pi did not report readiness before the ready deadline, so end the run
+       as a timeout and remove power. */
     if (current_state == SYNC_STATE_WAITING_READY) {
         timeout_message = "Timed out waiting for Raspberry Pi ready";
         sync_finish_run(SYNC_STATE_TIMEOUT, timeout_message, "TIMEOUT", timeout_message, 1);
         return;
     }
 
+    /* The Pi did not report backup completion before the transfer deadline, so
+       end the run as a timeout and remove power. */
     if (current_state == SYNC_STATE_TRANSFERRING) {
         timeout_message = "Backup window timed out";
         sync_finish_run(SYNC_STATE_TIMEOUT, timeout_message, "TIMEOUT", timeout_message, 1);
         return;
     }
 
+    /* SUCCESS, ERROR, and TIMEOUT are short-lived display states; once their
+       message delay expires, return to an idle message that matches power state. */
     if ((current_state == SYNC_STATE_SUCCESS) || (current_state == SYNC_STATE_ERROR) || (current_state == SYNC_STATE_TIMEOUT)) {
         sync_set_idle_wait_message();
     }
@@ -1271,6 +1283,7 @@ static int fs_open_json_response(struct fs_file *file, const char *json_body) {
     return 1;
 }
 
+/* This is what is printed on the user web interface */
 static int build_status_json(char *json_body, size_t json_body_size) {
     sync_state_t current_state;
     char current_message[sizeof(sync_status_message)];
@@ -1457,8 +1470,8 @@ int main() {
     ip_addr_t netmask;
     err_t dns_err;
 
-    IP4_ADDR(&ip, AP_ADDR_0, AP_ADDR_1, AP_ADDR_2, AP_ADDR_3); /* Host (Pico) address */
-    IP4_ADDR(&netmask, AP_MASK_0, AP_MASK_1, AP_MASK_2, AP_MASK_3);
+    IP4_ADDR(&ip, AP_ADDR_0, AP_ADDR_1, AP_ADDR_2, AP_ADDR_3);      /* Host (Pico) address 192.168.4.1 */
+    IP4_ADDR(&netmask, AP_MASK_0, AP_MASK_1, AP_MASK_2, AP_MASK_3); /* Netmask 255.255.255.0 */
 
     cyw43_arch_lwip_begin();
     dhcp_server_init(&dhcp, &ip, &netmask);
